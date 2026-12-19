@@ -59,21 +59,21 @@ class TranslationTest {
         var translated=TextTranslationEngine.apply(source,new TranslationManager.Template("Damage: {value}","伤害：{value}").apply(source.getString()));
         assertEquals("伤害：+1,234.5",translated.getString());assertEquals("Damage: +1,234.5",source.getString());
         List<Style> styles=new ArrayList<>();translated.visit((style,text)->{if(!text.isEmpty())styles.add(style);return Optional.empty();},Style.EMPTY);
-        assertEquals(TextColor.RED.getValue(),styles.getLast().getColor().getValue());assertTrue(styles.getLast().isBold());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED).getValue(),styles.getLast().getColor().getValue());assertTrue(styles.getLast().isBold());
         assertEquals(click,styles.getLast().getClickEvent());assertEquals(hover,styles.getLast().getHoverEvent());
     }
     @Test void constantSignRetainsNumberColor() {
         var source=Component.literal("Damage: ").withStyle(ChatFormatting.GRAY).append(Component.literal("+100").withStyle(ChatFormatting.RED));
         var translated=TextTranslationEngine.apply(source,new TranslationManager.Template("Damage: +{value}","伤害：+{value}").apply(source.getString()));
         assertEquals("伤害：+100",translated.getString());
-        assertEquals(TextColor.RED.getValue(),translated.getSiblings().getLast().getStyle().getColor().getValue());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED).getValue(),translated.getSiblings().getLast().getStyle().getColor().getValue());
     }
     @Test void legacyFormattingAndDecoratedNames() {
         var source=Component.literal("§9Heroic Aspect of the End §6✪✪");
         String text=TranslationManager.plain(source.getString());int start=text.indexOf("Aspect");
         var translated=TextTranslationEngine.rangeReplacement(source,start,start+"Aspect of the End".length(),"末影之刃");
         assertEquals("Heroic 末影之刃 ✪✪",translated.getString());
-        assertEquals(TextColor.GOLD.getValue(),translated.getSiblings().getLast().getStyle().getColor().getValue());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.GOLD).getValue(),translated.getSiblings().getLast().getStyle().getColor().getValue());
     }
     @Test void ambiguousStylesAndNonliteralComponentsFallBack() {
         var source=Component.literal("Hello ").withStyle(ChatFormatting.RED).append(Component.literal("world").withStyle(ChatFormatting.BLUE));
@@ -96,7 +96,7 @@ class TranslationTest {
         var translated=TextTranslationEngine.translate(source,lookup);
         assertEquals("你好世界",translated.getString());
         List<Integer> colors=new ArrayList<>();translated.visit((style,text)->{if(!text.isEmpty())colors.add(style.getColor().getValue());return Optional.empty();},Style.EMPTY);
-        assertEquals(List.of(TextColor.RED.getValue(),TextColor.BLUE.getValue()),colors);
+        assertEquals(List.of(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED).getValue(),net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.BLUE).getValue()),colors);
         assertEquals("你好\n世界",TextTranslationEngine.translate(Component.literal("Hello\nworld"),lookup).getString());
         assertEquals("Helloworld",source.getString());
     }

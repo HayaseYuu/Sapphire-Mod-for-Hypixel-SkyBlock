@@ -25,7 +25,7 @@ public final class SidebarTranslationEngine {
         String translated=manager.scope("locations").get(text.substring(start,end));
         if(translated==null) {
             // Location glyphs and uppercase area names differ across sidebar layouts.
-            for(var entry:manager.scope("locations").entrySet()) {
+            for(var entry:manager.locationCandidates(text,end)) {
                 int offset=end-entry.getKey().length();if(offset<0)continue;
                 if(!text.regionMatches(true,offset,entry.getKey(),0,entry.getKey().length()))continue;
                 String lead=text.substring(0,offset).strip();

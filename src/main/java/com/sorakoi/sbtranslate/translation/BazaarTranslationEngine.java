@@ -77,14 +77,14 @@ public final class BazaarTranslationEngine {
     public static Component line(Component source,GuiTranslationEngine.Menu menu) {
         if(menu==null || !menu.id().equals("bazaar"))return source;
         String plain=TranslationManager.plain(source.getString());
-        if(plain.length()>2048)return source;
+        if(plain.isEmpty() || plain.length()>2048)return source;
         Component exact=label(source,0,plain.length(),menu);
         if(exact!=source)return exact;
         // Only explicitly reviewed rows have a product-name slot. Never replace
         // arbitrary substrings in a player name, search query or explanatory text.
-        for(var rule:menu.paragraphs()) {
+        for(var rule:TranslationManager.Paragraphs.candidates(menu.paragraphs(),plain.strip())) {
             var template=rule.template();int slot=template.variables.indexOf("name")+1;
-            if(slot==0)continue;
+            if(slot==0 || !plain.regionMatches(0,template.source,0,template.prefixLength))continue;
             var match=template.pattern.matcher(plain);
             if(!match.matches())continue;
             var named=label(source,match.start(slot),match.end(slot),menu);

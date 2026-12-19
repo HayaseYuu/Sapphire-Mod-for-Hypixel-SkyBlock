@@ -42,6 +42,7 @@ public final class LoreTranslationEngine {
         TranslationManager.ItemEntry enchantment=null;
         TranslationManager.ItemEntry heldItem=null;
         List<Component> result = new ArrayList<>(); List<String> missing = new ArrayList<>(); boolean changed=false;
+        boolean rune=id!=null && id.matches("[A-Z0-9_]+_RUNE;[1-3]");
         for (int index=0;index<source.size();) {
             Component enchantLine = source.get(index);
             String plain=TranslationManager.plain(enchantLine.getString());
@@ -72,9 +73,11 @@ public final class LoreTranslationEngine {
                 index++; changed=true; continue;
             }
             boolean matched=false;
-            var candidates=new ArrayList<>(contextRules);
-            if(itemRules)candidates.addAll(manager.tooltipParagraphs());
-            if(itemRules && heldItem!=null)candidates.addAll(heldItem.paragraphs());
+            String first=plain.strip();
+            var candidates=new ArrayList<TranslationManager.Paragraph>();
+            addCandidates(candidates,contextRules,first);
+            if(itemRules)addCandidates(candidates,manager.tooltipParagraphs(),first);
+            if(itemRules && heldItem!=null)addCandidates(candidates,heldItem.paragraphs(),first);
             if(itemRules && enchantment!=null && enchantment!=item)for(var p:enchantment.paragraphs()) {
                 var styles=p.styleMappings()==null?enchantment.styleMappings():p.styleMappings();
                 candidates.add(new TranslationManager.Paragraph(p.source(),p.translation(),p.template(),styles,p.userEdited()));
@@ -86,22 +89,24 @@ public final class LoreTranslationEngine {
                     candidates.add(new TranslationManager.Paragraph(lines,target,new TranslationManager.Template(String.join(" ",lines),target),styles,p.userEdited()));
                 }
             }
-            if(itemRules && item!=null)candidates.addAll(item.paragraphs());
-            candidates.addAll(fallbackParagraphs.apply(enchantLine));
+            if(itemRules && item!=null)addCandidates(candidates,item.paragraphs(),first);
+            addCandidates(candidates,fallbackParagraphs.apply(enchantLine),first);
             // Rune dictionaries combine their level requirement and applicable
             // equipment type. Keep that paragraph ahead of the shared level line.
             // Other gear retains the reviewed shared reforge/upgrade overrides.
-            if(id!=null && id.matches("[A-Z0-9_]+_RUNE;[1-3]"))
+            if(rune)
                 candidates.sort(Comparator.comparingInt((TranslationManager.Paragraph p)->p.source().size()).reversed());
             // A saved in-game edit must take precedence over the bundled shared
             // tooltip wording for the same source paragraph.
             candidates.sort(Comparator.comparing(TranslationManager.Paragraph::userEdited).reversed());
+            var window=new Window(source,index);
             for (var paragraph : candidates) {
+                if(!paragraph.lead().accepts(first))continue;
                 // Product-name identity templates are single structured GUI rows.
                 // contextLine handles them; joining can swallow category rows.
-                if(contextRules.contains(paragraph) && paragraph.template().variables.contains("name")
-                        && paragraph.template().source.equals(paragraph.template().target))continue;
-                var found=paragraph(source,index,paragraph,item==null?Map.of():item.styleMappings());
+                if(paragraph.template().variables.contains("name")
+                        && paragraph.template().source.equals(paragraph.template().target) && contextRules.contains(paragraph))continue;
+                var found=paragraph(window,paragraph,item==null?Map.of():item.styleMappings());
                 if(found==null)continue;
                 int count=found.count();
                 var originals=source.subList(index,index+count);
@@ -127,39 +132,57 @@ public final class LoreTranslationEngine {
         return new Result(List.copyOf(result),List.copyOf(missing),changed);
     }
     private record ParagraphResult(Component text,int count) {}
-    private static ParagraphResult paragraph(List<Component> lines,int index,TranslationManager.Paragraph paragraph,Map<String,String> fallback) {
-        String first=TranslationManager.plain(lines.get(index).getString()).strip();
-        String prefix=paragraph.source().getFirst();
-        var variable=TranslationManager.VARIABLE.matcher(prefix);
-        if(variable.find()) {
-            if(variable.start()==0) {
-                String after=prefix.substring(variable.end()).strip();
-                String word=after.split("[ {]",2)[0];
-                if(!word.isEmpty() && !first.contains(word))return null;
-            }
-            prefix=prefix.substring(0,variable.start());
+    private static void addCandidates(List<TranslationManager.Paragraph> out,List<TranslationManager.Paragraph> rules,String first) {
+        if(!first.isEmpty())for(var rule:TranslationManager.Paragraphs.candidates(rules,first))if(rule.template().canStart(first) && rule.lead().accepts(first))out.add(rule);
+    }
+
+    // All rules at one position see the same 1..16 line windows. Build plain
+    // text lazily, and only copy styled components after a template matches.
+    private static final class Window {
+        final List<Component> lines;
+        final int index;
+        final List<String> texts=new ArrayList<>();
+        boolean ended;
+        Window(List<Component> lines,int index){this.lines=lines;this.index=index;}
+        String text(int count) {
+            if(count<=texts.size())return texts.get(count-1);
+            if(ended || index+count>lines.size())return null;
+            String line=TranslationManager.plain(lines.get(index+count-1).getString());
+            if(line.isBlank()){ended=true;return null;}
+            String joined=count==1?line:texts.getLast()+" "+line;
+            if(joined.length()>2048){ended=true;return null;}
+            texts.add(joined);
+            return joined;
         }
-        prefix=prefix.strip();
-        if(first.isEmpty() || !first.startsWith(prefix) && !prefix.startsWith(first))return null;
-        MutableComponent combined=Component.empty();
-        for(int count=1;count<=16 && index+count<=lines.size();count++) {
-            var line=lines.get(index+count-1);
-            if(TranslationManager.plain(line.getString()).isBlank())break;
-            if(count>1)combined.append(" ");
-            combined.append(line.copy());
-            String plain=TranslationManager.plain(combined.getString());
-            if(plain.length()>2048)break;
+        MutableComponent styled(int count) {
+            MutableComponent combined=Component.empty();
+            for(int i=0;i<count;i++){
+                if(i>0)combined.append(" ");
+                combined.append(lines.get(index+i).copy());
+            }
+            return combined;
+        }
+    }
+    private static ParagraphResult paragraph(Window window,TranslationManager.Paragraph paragraph,Map<String,String> fallback) {
+        for(int count=1;count<=16;count++) {
+            String plain=window.text(count);
+            if(plain==null)break;
             var match=paragraph.template().apply(plain);
             if(match==null) {
-                if(!plain.equals(plain.strip())) {
+                String trimmed=plain.strip();
+                if(paragraph.template().variables.isEmpty() && !paragraph.template().source.startsWith(trimmed)
+                        && !paragraph.template().source.startsWith(plain))break;
+                if(!plain.equals(trimmed) && paragraph.template().apply(trimmed)!=null) {
+                    var combined=window.styled(count);
                     var padded=TextTranslationEngine.padded(combined,inner->{
-                        var trimmed=paragraph.template().apply(TranslationManager.plain(inner.getString()));
-                        return trimmed==null?inner:TextTranslationEngine.apply(inner,new TranslationManager.Match(trimmed.rule(),trimmed.pieces(),paragraph.styleMappings()==null?fallback:paragraph.styleMappings()));
+                        var innerMatch=paragraph.template().apply(TranslationManager.plain(inner.getString()));
+                        return innerMatch==null?inner:TextTranslationEngine.apply(inner,new TranslationManager.Match(innerMatch.rule(),innerMatch.pieces(),paragraph.styleMappings()==null?fallback:paragraph.styleMappings()));
                     });
                     if(padded!=combined)return new ParagraphResult(padded,count);
                 }
                 continue;
             }
+            var combined=window.styled(count);
             var translated=TextTranslationEngine.apply(combined,new TranslationManager.Match(match.rule(),match.pieces(),paragraph.styleMappings()==null?fallback:paragraph.styleMappings()));
             if(translated!=combined)return new ParagraphResult(translated,count);
         }

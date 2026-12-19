@@ -8,7 +8,69 @@ import net.minecraft.network.chat.Component;
 
 /** Full, scoped server-message templates; player names and numbers remain original spans. */
 public final class SystemTranslationEngine {
-    public record Rule(Set<String> scopes,TranslationManager.Template template,Map<String,String> styles) {}
+    public record Rule(Set<String> scopes,TranslationManager.Template template,Map<String,String> styles,
+                       String prefix,String suffix,String required) {
+        public Rule(Set<String> scopes,TranslationManager.Template template,Map<String,String> styles) {
+            this(scopes,template,styles,TranslationManager.VARIABLE.split(template.source,-1));
+        }
+        private Rule(Set<String> scopes,TranslationManager.Template template,Map<String,String> styles,String[] literals) {
+            this(scopes,template,styles,literals[0],literals[literals.length-1],
+                Arrays.stream(literals).max(Comparator.comparingInt(String::length)).orElse(""));
+        }
+        boolean accepts(String text) {
+            if(template.variables.isEmpty())return text.equals(prefix);
+            if(!text.startsWith(prefix) || !text.endsWith(suffix))return false;
+            if(required.equals(prefix) || required.equals(suffix))return true;
+            // Avoid allocating regex matchers for unrelated variable-first messages.
+            for(int i=0;i<=text.length()-required.length();i++)
+                if(text.startsWith(required,i))return true;
+            return false;
+        }
+    }
+    /** Each rule must contain a literal fragment. Index a rare three-character
+     * window of that fragment; collisions only add candidates. Original list
+     * positions preserve precedence even for overlapping or tied templates. */
+    static final class Index {
+        private static final int SIZE=4096;
+        final List<Rule> rules;
+        private final int[][] buckets;
+        private final BitSet unconditional=new BitSet();
+        private static int window(String s,int i) {
+            return (s.charAt(i)*961+s.charAt(i+1)*31+s.charAt(i+2)) & (SIZE-1);
+        }
+        Index(List<Rule> sorted) {
+            rules=List.copyOf(sorted);
+            if(rules.size()<128){buckets=null;return;}
+            int[] frequency=new int[SIZE];
+            for(var rule:rules) {
+                String s=rule.required();
+                for(int i=0;i+2<s.length();i++)frequency[window(s,i)]++;
+            }
+            buckets=new int[SIZE][];
+            var lists=new HashMap<Integer,List<Integer>>();
+            for(int rank=0;rank<rules.size();rank++) {
+                String s=rules.get(rank).required();
+                if(s.length()<3){unconditional.set(rank);continue;}
+                int best=window(s,0);
+                for(int i=1;i+2<s.length();i++){
+                    int key=window(s,i);
+                    if(frequency[key]<frequency[best])best=key;
+                }
+                lists.computeIfAbsent(best,k->new ArrayList<>()).add(rank);
+            }
+            lists.forEach((key,ranks)->buckets[key]=ranks.stream().mapToInt(Integer::intValue).toArray());
+        }
+        BitSet candidates(String text) {
+            if(buckets==null)return null;
+            var found=new BitSet(rules.size());
+            found.or(unconditional);
+            for(int i=0;i+2<text.length();i++) {
+                int[] ranks=buckets[window(text,i)];
+                if(ranks!=null)for(int rank:ranks)found.set(rank);
+            }
+            return found;
+        }
+    }
     public static List<Rule> load(Path path) throws IOException {
         if(!Files.exists(path))return List.of();var out=new ArrayList<Rule>();
         for(var element:TranslationManager.readObject(path).getAsJsonArray("rules")) {
@@ -25,11 +87,17 @@ public final class SystemTranslationEngine {
         return manager.systemMatch(scope,text,()->uncachedMatch(text,scope,manager));
     }
     private static TranslationManager.Match uncachedMatch(String text,String scope,TranslationManager manager) {
-        for(var rule:manager.systemRules(scope)) {
+        var index=manager.systemIndex(scope);
+        if(index==null)return null;
+        var candidates=index.candidates(text);
+        for(int iRule=0;iRule<index.rules.size();iRule++) {
+            if(candidates!=null) {
+                iRule=candidates.nextSetBit(iRule);
+                if(iRule<0)break;
+            }
+            var rule=index.rules.get(iRule);
             var template=rule.template();
-            int brace=template.source.indexOf('{');
-            int prefixLength=brace<0?template.source.length():brace;
-            if(!text.regionMatches(0,template.source,0,prefixLength))continue;
+            if(!rule.accepts(text))continue;
             var matcher=template.pattern.matcher(text);if(!matcher.matches())continue;
             var match=template.expand(text,matcher);
             var pieces=new ArrayList<TranslationManager.Piece>();
@@ -71,6 +139,7 @@ public final class SystemTranslationEngine {
             if(end<plain.length())pieces.add(new TranslationManager.Piece(plain.substring(end),end,plain.length(),true));
             return TextTranslationEngine.apply(source,new TranslationManager.Match(match.rule(),pieces,match.styleMappings()));
         }
+        if(source.getSiblings().isEmpty() && start==0 && end==plain.length() && plain.indexOf('\n')<0)return source;
         return TextTranslationEngine.translate(source,text->match(text,scope,manager));
     }
 }

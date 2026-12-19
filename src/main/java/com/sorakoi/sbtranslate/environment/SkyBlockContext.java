@@ -30,7 +30,7 @@ public final class SkyBlockContext {
         if (client.level != level) { reset(); level = client.level; }
         var connection = client.getConnection();
         if (client.level == null || client.player == null || connection == null || client.hasSingleplayerServer() || connection.getServerData() == null) { reset(); return; }
-        // Match Hud.extractScoreboardSidebar: a team-color sidebar takes precedence.
+        // Match Gui.extractScoreboardSidebar: a team-color sidebar takes precedence.
         Scoreboard board = client.level.getScoreboard();
         Objective objective = null;
         PlayerTeam team = board.getPlayersTeam(client.player.getScoreboardName());

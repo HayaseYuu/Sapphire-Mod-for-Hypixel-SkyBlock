@@ -42,6 +42,31 @@ class SidebarTranslationTest {
             }
         }
     }
+    @Test void largeRuleIndexPreservesOrderAndVariableFirstRules(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var rules=new com.google.gson.JsonArray();
+        for(int i=0;i<200;i++){
+            String source=switch(i){
+                case 0,1 -> "{player} joined the lobby!";
+                case 2 -> "{value} XP";
+                case 3 -> "A{value}B";
+                default -> "Notification "+i;
+            };
+            var row=new com.google.gson.JsonObject();
+            row.addProperty("source",source);
+            row.addProperty("translation",i+" "+source);
+            var scopes=new com.google.gson.JsonArray();scopes.add("chat");
+            row.add("scopes",scopes);rules.add(row);
+        }
+        var root=new com.google.gson.JsonObject();root.add("rules",rules);
+        Files.writeString(Files.createDirectories(dir.resolve("translations")).resolve("system-messages.json"),root.toString());
+        var local=new TranslationManager();local.load(dir);
+        for(String text:List.of("Alex joined the lobby!","42 XP","A5B","Notification 199","unknown")){
+            var expected=local.systemRules().stream().map(r->r.template().apply(text)).filter(Objects::nonNull).findFirst().orElse(null);
+            var actual=SystemTranslationEngine.match(text,"chat",local);
+            assertEquals(expected==null?null:expected.text(),actual==null?null:actual.text());
+            assertNull(SystemTranslationEngine.match(text,"actionbar",local));
+        }
+    }
     @Test void allLocationLabelsAreChineseAndPreserveMarkersAndSource() {
         assertTrue(manager.scope("locations").size()>=344);
         var click=new ClickEvent.RunCommand("/unchanged");

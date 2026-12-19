@@ -29,6 +29,8 @@ public final class CommunityTranslationEngine {
         public List<TranslationManager.Paragraph> candidates(String scope,String firstLine) {
             var exact=paragraphs.getOrDefault(scope+'\0'+firstWord(firstLine),List.of());
             var variablePrefix=paragraphs.getOrDefault(scope+'\0'+"*",List.of());
+            if(variablePrefix instanceof TranslationManager.Paragraphs)
+                variablePrefix=TranslationManager.Paragraphs.candidates(variablePrefix,firstLine.strip());
             if(exact.isEmpty())return variablePrefix;
             if(variablePrefix.isEmpty())return exact;
             return java.util.stream.Stream.concat(exact.stream(),variablePrefix.stream()).toList();
@@ -50,8 +52,11 @@ public final class CommunityTranslationEngine {
                     paragraphs.computeIfAbsent(key,k->new ArrayList<>()).add(paragraph);
             }
         });
-        paragraphs.replaceAll((k,v)->List.copyOf(v));
+        paragraphs.replaceAll((k,v)->indexBucket(k,List.copyOf(v)));
         return new Index(Map.copyOf(entries),Map.copyOf(paragraphs),primary,supplement);
+    }
+    private static List<TranslationManager.Paragraph> indexBucket(String key,List<TranslationManager.Paragraph> rules) {
+        return key.endsWith("\0*") && rules.size()>=32 ? new TranslationManager.Paragraphs(rules) : rules;
     }
     public static Index load(Path path) throws IOException {
         if(!Files.exists(path))return empty();
@@ -123,7 +128,7 @@ public final class CommunityTranslationEngine {
                 }
             }
             }
-            paragraphs.replaceAll((k,v)->v.stream().sorted(Comparator.comparingInt((TranslationManager.Paragraph p)->p.template().specificity).reversed()).toList());
+            paragraphs.replaceAll((k,v)->indexBucket(k,v.stream().sorted(Comparator.comparingInt((TranslationManager.Paragraph p)->p.template().specificity).reversed()).toList()));
             var index=new Index(Map.copyOf(result),Map.copyOf(paragraphs),null,null);
             synchronized(CACHE) {
                 CACHE.put(hash,new java.lang.ref.SoftReference<>(index));
@@ -202,6 +207,8 @@ public final class CommunityTranslationEngine {
             var match=entry.numericTemplate().apply(text.substring(start));
             if(match==null)return source;
             out=TextTranslationEngine.rangeMatch(display,start,text.length(),new TranslationManager.Match(match.rule(),match.pieces(),entry.styles()));
+        } else if(scope.equals("npc")) {
+            out=TextTranslationEngine.dialogue(display,start,text.length(),entry.translation(),entry.styles());
         } else out=TextTranslationEngine.rangeReplacement(display,start,text.length(),entry.translation(),entry.styles());
         return out==display?source:out;
     }

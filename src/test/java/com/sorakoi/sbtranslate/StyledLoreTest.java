@@ -18,6 +18,42 @@ class StyledLoreTest {
         Files.copy(Path.of("src/main/resources/defaults/translations/reforges.json"),translations.resolve("reforges.json"));
         manager=new TranslationManager();manager.load(root);
     }
+    @Test void wrappedRuleKeepsVariableStyleAndOriginalLinesAfterFailedLongerMatch() {
+        var first=Component.literal("Grants");
+        var second=Component.empty().append(Component.literal("12").withStyle(ChatFormatting.GOLD)).append(" damage");
+        var tail=Component.literal("unrelated");
+        var rules=new ArrayList<TranslationManager.Paragraph>();
+        for(String suffix:List.of(" damage over time"," damage")) {
+            String source="Grants {value}"+suffix;
+            rules.add(new TranslationManager.Paragraph(List.of(source),"\u4f24\u5bb3 {value}",
+                new TranslationManager.Template(source,"\u4f24\u5bb3 {value}"),Map.of()));
+        }
+        var result=LoreTranslationEngine.translate(List.of(first,second,tail),manager,"TEST",
+            (text,lines)->List.of(text),true,false,false,rules);
+        assertEquals(List.of("\u4f24\u5bb3 12","Grants","12 damage","unrelated"),
+            result.lines().stream().map(Component::getString).toList());
+        color(result.lines().getFirst(),"12",ChatFormatting.GOLD);
+        assertSame(first,result.lines().get(1));
+        assertSame(second,result.lines().get(2));
+        assertSame(tail,result.lines().getLast());
+        // A separate color on words omitted by the target cannot be safely discarded.
+        var colored=Component.literal("12 damage").withStyle(ChatFormatting.GOLD);
+        var fallback=LoreTranslationEngine.translate(List.of(first,colored),manager,"TEST",
+            (text,lines)->List.of(text),true,false,false,rules);
+        assertEquals(List.of(first,colored),fallback.lines());
+    }
+    @Test void templateFastPathsKeepSignedNumbersIconsNamesAndSuffixes() {
+        var numbers=new TranslationManager.Template("{{N0}} coins","Coins: {{N0}}");
+        assertEquals("Coins: -1,234",numbers.apply("-1,234 coins").text());
+        assertEquals("Coins: +15",numbers.apply("+15 coins").text());
+        assertNull(numbers.apply("15 coins!"));
+        for(var entry:Map.of("player","Steve","icon1","!","roman","IV","name","Sharpness","time","1:30").entrySet()) {
+            var slot="{"+entry.getKey()+"}";
+            var rule=new TranslationManager.Template(slot+" reward","Reward: "+slot);
+            assertEquals("Reward: "+entry.getValue(),rule.apply(entry.getValue()+" reward").text());
+        }
+        assertEquals("Coins",new TranslationManager.Template("Gold","Coins").apply("Gold").text());
+    }
     Component line(String text) {
         return TextTranslationEngine.translate(Component.literal(text),s -> manager.match("item","ASPECT_OF_THE_END",s));
     }
@@ -27,7 +63,7 @@ class StyledLoreTest {
         component.visit((style,text)->{for(int i=0;i<text.length();i++)styles.add(style);offset[0]+=text.length();return Optional.empty();},Style.EMPTY);
         return styles.get(position);
     }
-    static void color(Component component,String word,ChatFormatting color) { assertEquals(TextColor.fromLegacyFormat(color).getValue(),styleAt(component,word).getColor().getValue(),word); }
+    static void color(Component component,String word,ChatFormatting color) { assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(color).getValue(),styleAt(component,word).getColor().getValue(),word); }
     @Test void abilityManaAndGemstonesKeepDistinctColorsAndBold() {
         Component ability=line("§6Ability: Instant Transmission  §e§lRIGHT CLICK");
         assertEquals("技能:瞬间传送  右键点击",ability.getString());
@@ -97,15 +133,15 @@ class StyledLoreTest {
         Component different=Component.literal("Red ").withStyle(ChatFormatting.RED).append(Component.literal("Red").withStyle(ChatFormatting.BLUE));
         var ordered=TextTranslationEngine.apply(different,new TranslationManager.Match("test",replacement.pieces(),Map.of("Red","红")));
         assertEquals("红 红",ordered.getString());
-        assertEquals(TextColor.RED.getValue(),ordered.getSiblings().getFirst().getStyle().getColor().getValue());
-        assertEquals(TextColor.BLUE.getValue(),ordered.getSiblings().getLast().getStyle().getColor().getValue());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.RED).getValue(),ordered.getSiblings().getFirst().getStyle().getColor().getValue());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.BLUE).getValue(),ordered.getSiblings().getLast().getStyle().getColor().getValue());
         var ambiguousReplacement=TranslationManager.replacement("test",different.getString(),"红色 红");
         assertSame(different,TextTranslationEngine.apply(different,new TranslationManager.Match("test",ambiguousReplacement.pieces(),Map.of("Red","红"))));
         Component input=Component.literal("§7Gain §a3§7 for §b3");
         var match=new TranslationManager.Template("Gain {amount} for {duration}","持续 {duration},获得 {amount}").apply(TranslationManager.plain(input.getString()));
         Component result=TextTranslationEngine.apply(input,match);
         assertEquals("持续 3,获得 3",result.getString());color(result,"3",ChatFormatting.AQUA);
-        assertEquals(TextColor.GREEN.getValue(),result.getSiblings().getLast().getStyle().getColor().getValue());
+        assertEquals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.GREEN).getValue(),result.getSiblings().getLast().getStyle().getColor().getValue());
     }
     @Test void copiedSymbolsKeepAllStyleFlagsAndEvents() {
         Style style=Style.EMPTY.withColor(ChatFormatting.AQUA).withBold(true).withItalic(true).withUnderlined(true)

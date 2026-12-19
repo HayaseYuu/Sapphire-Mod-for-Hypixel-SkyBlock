@@ -51,7 +51,7 @@ class EnchantmentTranslationTest {
             }
             return Optional.empty();
         },Style.EMPTY);
-        assertEquals(List.of(TextColor.BLUE.getValue(),TextColor.GOLD.getValue()),colors);
+        assertEquals(List.of(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.BLUE).getValue(),net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.GOLD).getValue()),colors);
     }
     @Test void liveProgressionArabicLevelsHyphensAndApostrophesWork() {
         assertEquals("近战战斗专精 X, 远程战斗专精 IX",translate(Component.literal("Champion X, Toxophilite IX")).getString());

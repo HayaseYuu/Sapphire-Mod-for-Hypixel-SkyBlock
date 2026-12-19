@@ -20,8 +20,15 @@ Sapphire 在客户端显示时翻译 Hypixel SkyBlock 的物品和界面文字�
 
 ## 安装
 
-1. 安装 Minecraft **26.3**、Fabric Loader **0.19.5 或更新的兼容版本**、对应的 Fabric API（本项目构建版本为 **0.170.0+26.3**）。
-2. 将 Sapphire JAR 与 Fabric API 放入游戏实例的 `mods` 文件夹。
+1. 安装 Java 25，并按游戏版本选择 Fabric Loader 和 Fabric API。
+
+| Minecraft | Fabric Loader 最低版本 | 构建使用的 Fabric API |
+| --- | --- | --- |
+| 26.2 | 0.19.5 | 0.161.2+26.2 |
+| 26.3 | 0.19.5 | 0.170.0+26.3 |
+| 26.4 | 0.20.0 | 0.169.4+26.4 |
+
+2. 从 [Releases](https://github.com/HayaseYuu/Sapphire-Mod-for-Hypixel-SkyBlock/releases) 下载与游戏版本匹配的一个 Sapphire JAR，与 Fabric API 放入游戏实例的 `mods` 文件夹，移除旧版 Sapphire JAR。
 3. 使用 Java 25 启动游戏，输入 `/sapphire` 打开设置。
 
 首次运行会生成 `config/sapphire/`。本地词典翻译不需要 API Key；不需要另外安装 NEU 模组。修改 JSON 后可执行 `/sapphire reload`。更新前请备份自己的词典。
@@ -41,9 +48,21 @@ chmod +x gradlew
 ./gradlew build
 ```
 
-输出文件：`build/libs/sapphire-0.0.4+mc26.3.jar`。
+默认输出为 `build/libs/sapphire-1.5.0-perf+mc26.3.jar`。
 
-当前构建面向 Minecraft **26.3**。开发阶段的大型翻译中间产物和本地游戏实例不随源码分发；相应的可选批量审计会跳过，正常构建与其余测试不依赖这些本地工作目录。
+使用 Python 3 生成三个版本的独立项目，然后在仓库根目录构建。
+
+```powershell
+python tools/prepare_mc_targets.py
+foreach ($mc in '26.2','26.3','26.4') {
+    .\gradlew.bat -p "build/targets/$mc" build
+    if ($LASTEXITCODE) { throw "构建失败 $mc" }
+}
+```
+
+每个版本的 JAR 位于 `build/targets/<版本>/build/libs/`。修改源码后需重新生成项目。
+
+开发阶段的大型翻译中间产物和本地游戏实例不随源码分发；相应的可选批量审计会跳过，正常构建与其余测试不依赖这些本地工作目录。
 
 ## 目录
 

@@ -58,7 +58,7 @@ public final class GuiTranslationEngine {
                     if(en.isBlank() || zh.isBlank() || en.length()>256 || zh.length()>256 || (en+zh).matches("(?s).*[§\\r\\n\\x00].*"))throw new IllegalArgumentException("Invalid GUI label");
                     labels.put(en,zh);
                 }
-                result.add(new Menu(id,List.copyOf(titles),List.copyOf(rules),Map.copyOf(labels)));
+                result.add(new Menu(id,List.copyOf(titles),new TranslationManager.Paragraphs(rules),Map.copyOf(labels)));
             }
             return List.copyOf(result);
         } catch(RuntimeException ex){throw new IOException(path+": "+ex.getMessage(),ex);}
@@ -108,17 +108,19 @@ public final class GuiTranslationEngine {
         return local!=source || menu==null?local:SystemTranslationEngine.translate(source,"gui-tooltip",manager);
     }
     private static Component unpaddedButton(Component source,Menu menu) {
-        if(menu==null)return source;
+        if(menu==null || source.getString().isEmpty())return source;
         Component product=BazaarTranslationEngine.line(source,menu);
         if(product!=source)return product;
-        for(var rule:menu.paragraphs()) {
-            var match=rule.template().apply(TranslationManager.plain(source.getString()));
+        String plain=TranslationManager.plain(source.getString());
+        if(plain.isEmpty())return source;
+        for(var rule:TranslationManager.Paragraphs.candidates(menu.paragraphs(),plain.strip())) {
+            var match=rule.template().apply(plain);
             if(match!=null) {
                 var translated=TextTranslationEngine.apply(source,new TranslationManager.Match(match.rule(),match.pieces(),rule.styleMappings()==null?Map.of():rule.styleMappings()));
                 if(translated!=source)return translated;
             }
         }
-        return BazaarTranslationEngine.line(source,menu);
+        return source;
     }
     public static List<TranslationManager.Paragraph> tooltipRules(Menu menu,Component heading,TranslationManager manager) {
         if(menu==null)return List.of();

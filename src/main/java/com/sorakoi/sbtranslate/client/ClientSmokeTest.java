@@ -1,6 +1,5 @@
 package com.sorakoi.sbtranslate.client;
 import com.sorakoi.sbtranslate.Sapphire;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -25,6 +24,12 @@ public final class ClientSmokeTest {
         require(tooltip.stream().anyMatch(c->c.getString().equals("Untranslated sentinel")),"fallback");
         require(ItemStack.isSameItemSameComponents(original,stack),"server-owned components unchanged");
         require(stack.getHoverName().getString().contains("Aspect of the End"),"raw item name unchanged");
+        checkIndexedTooltips(stack);
+        var workerLines=new java.util.ArrayList<Component>(List.of(stack.getHoverName(),Component.literal("Damage: +100")));
+        java.util.concurrent.CompletableFuture.runAsync(()->
+            com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,workerLines,key->false,null)).join();
+        require(workerLines.getFirst().getString().equals(tooltip.getFirst().getString())
+            && workerLines.get(1).getString().equals(tooltip.get(1).getString()),"Worker search retains translated name and lore");
         checkControlPreview(stack);
         checkEnchantments(stack);
         checkUpgradedTooltips();
@@ -197,6 +202,24 @@ public final class ClientSmokeTest {
             checkControlPreview(rune);
         }
     }
+    private static void checkIndexedTooltips(ItemStack stack) {
+        var first=Component.literal("10");
+        var durability=Component.translatable("item.durability",first,100);
+        var raw=List.of(stack.getHoverName(),Component.literal("Damage: +100"),durability);
+        var alternate=List.of(stack.getHoverName(),Component.literal("Damage: +200"),durability);
+        long start=System.nanoTime();
+        for(int i=0;i<200;i++) {
+            var lines=new java.util.ArrayList<Component>(i%2==0?raw:alternate);
+            com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,lines,key->false,null);
+            require(lines.get(1).getString().contains(i%2==0?"+100":"+200"),"Different stats stay independent");
+            require(lines.getLast()==durability,"Durability remains the caller's component");
+        }
+        Sapphire.LOGGER.info("Sapphire smoke: 200 alternating tooltips in {} us",(System.nanoTime()-start)/1000);
+        first.append("0");
+        var updated=new java.util.ArrayList<Component>(raw);
+        com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,updated,key->false,null);
+        require(updated.getLast()==durability,"Changed translatable arguments remain live");
+    }
     private static void checkGuiTooltips() {
         boolean items=Sapphire.CONFIG.items,gui=Sapphire.CONFIG.gui,lore=Sapphire.CONFIG.lore,bilingual=Sapphire.CONFIG.showOriginal;
         try {
@@ -223,13 +246,21 @@ public final class ClientSmokeTest {
                 row.lore().forEach(s->raw.add(Component.literal(s)));
                 var translated=new java.util.ArrayList<>(raw);
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,translated,key->false,row.title());
+                var repeated=new java.util.ArrayList<>(raw);
+                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,repeated,key->false,row.title());
+                require(repeated.equals(translated),"Repeated tooltip preserves text and styles");
+                if(repeated.getFirst()!=raw.getFirst() && repeated.getFirst() instanceof net.minecraft.network.chat.MutableComponent copy)
+                    copy.append("modified by another mod");
+                var fresh=new java.util.ArrayList<>(raw);
+                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,fresh,key->false,row.title());
+                require(fresh.equals(translated),"Tooltip cache isolates mutable output");
                 String text=translated.stream().map(Component::getString).reduce("",String::concat).replace(" ","");
                 for(String expected:row.expected())require(text.contains(expected),"GUI "+row.title()+" missing "+expected+": "+text);
                 var outside=new java.util.ArrayList<>(raw);
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,outside,key->false,"Large Chest");
                 require(outside.equals(raw),"unrecognized container remains unchanged");
                 var control=new java.util.ArrayList<>(raw);
-                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,control,key->key==InputConstants.KEY_LCONTROL,row.title());
+                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,control,key->key==com.mojang.blaze3d.platform.InputConstants.KEY_LCONTROL,row.title());
                 require(control.equals(raw),"GUI Ctrl shows complete raw English");
                 Sapphire.CONFIG.gui=false;var disabled=new java.util.ArrayList<>(raw);
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,disabled,key->false,row.title());
@@ -264,12 +295,12 @@ public final class ClientSmokeTest {
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,normal,key->false);
                 require(!normal.getFirst().equals(english.getFirst()),"Ctrl preview starts translated");
                 require(!normal.equals(english),"Ctrl preview has a translated tooltip");
-                for(int held:List.of(InputConstants.KEY_LSHIFT,InputConstants.KEY_RSHIFT)) {
+                for(int held:List.of(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT,com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT)) {
                     var shifted=new java.util.ArrayList<>(english);
                     com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,shifted,key->key==held);
                     require(shifted.equals(normal),"Shift alone keeps Chinese and is available to other mods");
                 }
-                for(int held:List.of(InputConstants.KEY_LCONTROL,InputConstants.KEY_RCONTROL)) {
+                for(int held:List.of(com.mojang.blaze3d.platform.InputConstants.KEY_LCONTROL,com.mojang.blaze3d.platform.InputConstants.KEY_RCONTROL)) {
                     var pressed=new java.util.ArrayList<>(english);
                     com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,pressed,key->key==held);
                     require(pressed.equals(english),"Ctrl preserves complete English tooltip and styles");

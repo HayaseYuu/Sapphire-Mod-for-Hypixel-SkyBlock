@@ -44,7 +44,7 @@ public final class TooltipTranslationEngine {
         var bound=BOUND.matcher(text);
         if(bound.matches() && labels.containsKey(bound.group(1)))
             return TextTranslationEngine.rangeReplacement(source,bound.start(1),bound.end(1),labels.get(bound.group(1)));
-        for(var entry:manager.scope("dyes").entrySet()) {
+        if(text.endsWith(" Dyed"))for(var entry:manager.scope("dyes").entrySet()) {
             String tail=entry.getKey()+" Dyed";
             if(text.endsWith(tail)) {
                 int start=text.length()-tail.length();

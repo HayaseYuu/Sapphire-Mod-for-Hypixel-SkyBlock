@@ -53,8 +53,8 @@ public final class Sapphire implements ClientModInitializer {
             return translated;
         });
         ClientReceiveMessageEvents.CHAT.register((text,signed,sender,bound,time)->OnlineChatTranslation.receive(text,true,sender==null?"":sender.name()));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{CONTEXT.reset();LLM.reset();});
-        ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{CONTEXT.reset();LLM.reset();});
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{CONTEXT.reset();LLM.reset();ItemTranslationService.invalidate();});
+        ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{CONTEXT.reset();LLM.reset();ItemTranslationService.invalidate();});
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             CONTEXT.tick(client);
             if(++ticks%20==0 && canCollect() && client.player!=null && CONFIG.items) {
@@ -80,6 +80,18 @@ public final class Sapphire implements ClientModInitializer {
                 .then(literal("export").executes(c->{COLLECTOR.flush().thenRun(()->Minecraft.getInstance().execute(()->c.getSource().sendFeedback(Component.literal("保存完成。"+COLLECTOR.error()))));return 1;}))
                 .then(literal("clear").executes(c->{CONFIG.collectUntranslated=false;saveConfig();COLLECTOR.clear();c.getSource().sendFeedback(Component.literal("收集已关闭，正在清除本地收集记录"));return 1;})))));
         ClientLifecycleEvents.CLIENT_STARTED.register(client->{
+            if(client.getResourceManager() instanceof net.minecraft.server.packs.resources.ReloadableResourceManager resources)
+                resources.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                    ignored->ItemTranslationService.invalidate());
+            // Initialize the matching and styling code before the first live tooltip.
+            // No server data, collection, key state or network operations here.
+            if(CONFIG.enabled && (CONFIG.items || CONFIG.gui)) {
+                var menu=GuiTranslationEngine.menu("SkyBlock Menu",TRANSLATIONS);
+                GuiTranslationEngine.button(Component.literal("Your Skills"),menu);
+                LoreTranslationEngine.translate(List.of(Component.literal("§7Damage: §c+100"),
+                    Component.literal("§9Sharpness V"),Component.literal("§6LEGENDARY SWORD")),
+                    TRANSLATIONS,"ASPECT_OF_THE_END",(text,lines)->List.of(text),false);
+            }
             if(Boolean.getBoolean("sapphire.apiSmoke")){com.sorakoi.sbtranslate.client.ApiUiSmokeTest.start(client);return;}
             if(Boolean.getBoolean("sapphire.smoke")) {
                 org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
@@ -99,6 +111,7 @@ public final class Sapphire implements ClientModInitializer {
     }
     public static String status(){return "Sapphire 开启="+CONFIG.enabled+"，翻译生效="+(initialized && CONFIG.translationAllowed(CONTEXT.confirmed()))+"，强制翻译="+CONFIG.forceTranslation+"，SkyBlock="+CONTEXT.confirmed()+"，物品词条="+TRANSLATIONS.itemCount()+"，NEU="+NEU.size()+"，缓存="+TRANSLATIONS.cacheSize()+(CONFIG.debug?"；"+com.sorakoi.sbtranslate.client.Diagnostics.last:"");}
     public static void reload(){
+        ItemTranslationService.invalidate();
         try{LLM_CONFIG=LlmConfig.load(ROOT);LLM.configure(LLM_CONFIG);}
         catch(Exception e){
             try{LLM_CONFIG=LlmConfig.defaults();}catch(IOException ignored){LLM_CONFIG.enabled=false;}

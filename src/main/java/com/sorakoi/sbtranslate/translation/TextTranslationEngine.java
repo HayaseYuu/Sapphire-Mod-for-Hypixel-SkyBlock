@@ -108,6 +108,12 @@ public final class TextTranslationEngine {
     }
     private record Anchor(int sourceStart, int sourceEnd, int targetStart, int targetEnd, boolean copy) {}
     private record Position(int start, int end) {}
+    private static final Pattern LONG_WORD=Pattern.compile("[A-Za-z]{3,}");
+    private static final Pattern NUMERIC_UNIT=Pattern.compile("[smxMkKB](?:[^A-Za-z].*)?");
+    private static final Pattern ENGLISH_WORD=Pattern.compile("[A-Za-z]+(?:'[A-Za-z]+)?");
+    private static final Pattern ORDINAL = Pattern.compile("(?:st|nd|rd|th)\\b");
+    private static final Pattern SLOTS = Pattern.compile("(?:\\[[^\\[\\]\\r\\n]*\\]\\s*)+$");
+    private static final Pattern DECORATIONS = Pattern.compile("[\\p{Co}\\p{S}\\p{P}]{2,}");
     private static final Pattern TOKENS = Pattern.compile("(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]+)?|[IVXLCDM]+(?:-[IVXLCDM]+)+|[A-Za-z]+(?:'[A-Za-z]+)?|[\\p{Co}\\p{S}\\p{P}\\p{No}\\p{IsGreek}\\p{IsCyrillic}ℏඞ४]");
 
     private static Map<String,List<Position>> tokens(String text) {
@@ -137,7 +143,7 @@ public final class TextTranslationEngine {
     private static boolean appendRainbowWord(MutableComponent result,List<Span> spans,int start,int end,String text,String translated) {
         // Only explicitly mapped, letter-by-letter decorative rainbow words qualify.
         // Semantic multicolor phrases still require individual word mappings.
-        if(!text.substring(start,end).matches("[A-Za-z]{3,}"))return false;
+        if(!LONG_WORD.matcher(text).region(start,end).matches())return false;
         List<Style> palette=new ArrayList<>();
         for(var span:spans)if(span.start<end && start<span.end) {
             if(span.style.getColor()==null)return false;
@@ -157,7 +163,7 @@ public final class TextTranslationEngine {
         for (int from=0;from<=text.length()-fragment.length();) {
             int index=text.indexOf(fragment,from); if(index<0) break;
             from=index+1; int end=index+fragment.length();
-            boolean numericUnit=fragment.matches("[smxMkKB](?:[^A-Za-z].*)?") && index>0 && Character.isDigit(text.charAt(index-1));
+            boolean numericUnit=NUMERIC_UNIT.matcher(fragment).matches() && index>0 && Character.isDigit(text.charAt(index-1));
             boolean styledStart=sourceSide && spans.stream().anyMatch(s->s.start==index);
             boolean styledEnd=sourceSide && spans.stream().anyMatch(s->s.end==end);
             if (wordBoundaries && (Character.isLetterOrDigit(fragment.charAt(0)) && index>0 && Character.isLetterOrDigit(text.charAt(index-1)) && !numericUnit && !styledStart
@@ -212,7 +218,7 @@ public final class TextTranslationEngine {
         // Their style belongs to the copied number, not to the surrounding sentence's base style.
         for(var a:List.copyOf(anchors)) {
             if(a.sourceEnd>0 && Character.isDigit(original.charAt(a.sourceEnd-1))) {
-                var suffix=Pattern.compile("(?:st|nd|rd|th)\\b").matcher(original.substring(a.sourceEnd));
+                var suffix=ORDINAL.matcher(original.substring(a.sourceEnd));
                 if(suffix.lookingAt() && !target.contains(suffix.group()))
                     anchors.add(new Anchor(a.sourceEnd,a.sourceEnd+suffix.end(),a.targetEnd,a.targetEnd,false));
             }
@@ -227,7 +233,7 @@ public final class TextTranslationEngine {
         }
         // Gemstone slot lists are structured display data. If the entire trailing
         // bracket list is unchanged, copy it as one span, including filled/empty colors.
-        var slots=Pattern.compile("(?:\\[[^\\[\\]\\r\\n]*\\]\\s*)+$").matcher(original);
+        var slots=SLOTS.matcher(original);
         if(slots.find() && target.endsWith(slots.group())) {
             Anchor tail=new Anchor(slots.start(),slots.end(),target.length()-slots.group().length(),target.length(),true);
             if(anchors.stream().noneMatch(a->overlaps(tail,a)))anchors.add(tail);
@@ -236,7 +242,8 @@ public final class TextTranslationEngine {
         // complete clause, and collapse its captures only when their source and
         // destination ranges are both wholly inside the same proven style span.
         var captures=List.copyOf(anchors);var namedRanges=new HashMap<String,Position>();
-        if(match.rule().startsWith("template:")) {
+        if(match.rule().startsWith("template:") && match.styleMappings().keySet().stream()
+                .anyMatch(key->TranslationManager.VARIABLE.matcher(key).find())) {
             String patternSource=match.rule().substring("template:".length());
             var full=new TranslationManager.Template(patternSource,patternSource);var values=full.pattern.matcher(original);
             if(values.matches())for(int i=0;i<full.variables.size();i++)namedRanges.put(full.variables.get(i),new Position(values.start(i+1),values.end(i+1)));
@@ -296,7 +303,7 @@ public final class TextTranslationEngine {
         // when its Chinese spelling also appears elsewhere in the sentence.
         var earlySourceTokens=tokens(original);var earlyTargetTokens=tokens(target);
         for(var e:earlySourceTokens.entrySet()) {
-            if(!e.getKey().matches("[A-Za-z]+(?:'[A-Za-z]+)?"))continue;
+            if(!ENGLISH_WORD.matcher(e.getKey()).matches())continue;
             if(match.styleMappings().keySet().stream().anyMatch(key->key.contains(e.getKey())))continue;
             var destinations=earlyTargetTokens.get(e.getKey());
             if(e.getValue().size()!=1 || destinations==null || destinations.size()!=1)continue;
@@ -364,7 +371,7 @@ public final class TextTranslationEngine {
         }
         // A unique unchanged decorative run (rating stars, box borders) is one
         // proven span even when its individual symbols have different colors.
-        var decorations=Pattern.compile("[\\p{Co}\\p{S}\\p{P}]{2,}").matcher(original);
+        var decorations=DECORATIONS.matcher(original);
         while(decorations.find()) {
             String run=decorations.group();int at=target.indexOf(run);
             if(at<0)continue;
@@ -412,7 +419,7 @@ public final class TextTranslationEngine {
         // only inside a unique interval bounded by already proven semantic anchors.
         // Never use this inference for repeated numbers, icons, or reordered intervals.
         for (var entry : originalTokens.entrySet()) {
-            if (!entry.getKey().matches("[.,:;!?-]")) continue;
+            if (entry.getKey().length()!=1 || ".,:;!?-".indexOf(entry.getKey().charAt(0))<0) continue;
             var destinations=targetTokens.get(entry.getKey()); if(destinations==null)continue;
             for(var position:entry.getValue()) {
                 if(anchors.stream().anyMatch(a->a.sourceStart<position.end && position.start<a.sourceEnd))continue;
@@ -432,8 +439,10 @@ public final class TextTranslationEngine {
         }
         Style literalStyle = null;
         for (Span span : spans) for (int index=span.start;index<span.end;index++) {
-            final int position=index;
-            if (Character.isWhitespace(original.charAt(index)) || anchors.stream().anyMatch(a -> a.sourceStart <= position && position < a.sourceEnd)) continue;
+            if(Character.isWhitespace(original.charAt(index)))continue;
+            boolean covered=false;
+            for(var anchor:anchors)if(anchor.sourceStart<=index && index<anchor.sourceEnd){covered=true;break;}
+            if(covered)continue;
             if (literalStyle != null && !literalStyle.equals(span.style)) return fallback(source,diagnostic,"Unmapped mixed style: "+span.text);
             literalStyle = span.style;
         }
@@ -454,6 +463,21 @@ public final class TextTranslationEngine {
         }
         if (offset < target.length()) result.append(Component.literal(target.substring(offset)).setStyle(literalStyle));
         return result;
+    }
+    // A single styled dialogue span needs no token alignment. Leave mixed
+    // styles, numeric templates and ambiguous ranges to the general engine.
+    static Component dialogue(Component display,int start,int end,String target,Map<String,String> styles) {
+        // Explicit mappings or retained English tokens can make the original
+        // engine derive the style of gaps from the prefix instead of the body.
+        if(!styles.isEmpty() || target.chars().anyMatch(c->c>='A' && c<='Z' || c>='a' && c<='z'))
+            return rangeReplacement(display,start,end,target,styles);
+        var parts=spans(display);
+        for(var part:parts)if(part.start<=start && part.end==end && start<end) {
+            var result=Component.empty();
+            appendOriginal(result,parts,0,start);
+            return result.append(Component.literal(target).setStyle(part.style));
+        }
+        return rangeReplacement(display,start,end,target,styles);
     }
     public static Component rangeReplacement(Component source, int start, int end, String target) {
         return rangeReplacement(source,start,end,target,Map.of());

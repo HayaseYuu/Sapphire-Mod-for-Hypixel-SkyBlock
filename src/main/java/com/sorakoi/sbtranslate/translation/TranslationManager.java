@@ -11,9 +11,14 @@ public final class TranslationManager {
     private volatile Map<String,String> nameIndex=Map.of();
     private volatile Map<String,ItemEntry> petItems=Map.of();
     private volatile List<SystemTranslationEngine.Rule> systemRules=List.of();
-    private Map<String,List<SystemTranslationEngine.Rule>> rulesByScope=Map.of();
+    private Map<String,SystemTranslationEngine.Index> rulesByScope=Map.of();
+    private volatile Map<Integer,List<Map.Entry<String,String>>> locationEndings=Map.of();
+    private static int fold(int c){return Character.toLowerCase(Character.toUpperCase(c));}
+    List<Map.Entry<String,String>> locationCandidates(String text,int end) {
+        return locationEndings.getOrDefault(fold(text.codePointBefore(end)),List.of());
+    }
     final HudTranslationEngine.Cache hudCache=new HudTranslationEngine.Cache();
-    List<SystemTranslationEngine.Rule> systemRules(String scope){return rulesByScope.getOrDefault(scope,List.of());}
+    SystemTranslationEngine.Index systemIndex(String scope){return rulesByScope.get(scope);}
     private volatile CommunityTranslationEngine.Index community=CommunityTranslationEngine.empty();
     private volatile int wikiRuleCount;
     public int wikiRuleCount(){return wikiRuleCount;}
@@ -40,8 +45,64 @@ public final class TranslationManager {
         public Match(String rule, List<Piece> pieces) { this(rule, pieces, Map.of()); }
         public String text() { return pieces.stream().map(Piece::text).reduce("", String::concat); }
     }
-    public record Paragraph(List<String> source, String translation, Template template, Map<String,String> styleMappings,boolean userEdited) {
+    // Compute the first-line filter once, including the original variable-first
+    // word check. Short wrapped lines can also be a prefix of a longer rule.
+    record Lead(String prefix,String word) {
+        static Lead of(String first) {
+            var variable=VARIABLE.matcher(first);
+            if(!variable.find())return new Lead(first.strip(),"");
+            String word=variable.start()==0?first.substring(variable.end()).strip().split("[ {]",2)[0]:"";
+            return new Lead(first.substring(0,variable.start()).strip(),word);
+        }
+        boolean accepts(String first) {
+            return !first.isEmpty() && (word.isEmpty() || first.contains(word))
+                && (first.startsWith(prefix) || prefix.startsWith(first));
+        }
+    }
+    public record Paragraph(List<String> source, String translation, Template template, Map<String,String> styleMappings,boolean userEdited,Lead lead) {
+        public Paragraph(List<String> source,String translation,Template template,Map<String,String> styleMappings,boolean userEdited){
+            this(source,translation,template,styleMappings,userEdited,Lead.of(source.getFirst()));
+        }
         public Paragraph(List<String> source,String translation,Template template,Map<String,String> styleMappings){this(source,translation,template,styleMappings,false);}
+    }
+    /** Preserve rule order, including variable-first and wrapped prefixes. */
+    static final class Paragraphs extends AbstractList<Paragraph> implements RandomAccess {
+        private final List<Paragraph> all;
+        private final Map<Character,List<Paragraph>> buckets;
+        private final List<Paragraph> wildcard,nonNumeric;
+        // Bazaar identity rows are tested for membership on every lore line.
+        // The same rule object is normally passed back from a candidate bucket.
+        private final Map<Template,Paragraph> identities=new IdentityHashMap<>();
+        @Override public boolean contains(Object obj) {
+            if(!(obj instanceof Paragraph rule))return false;
+            var known=identities.get(rule.template);
+            return known!=null && (known==rule || all.contains(rule));
+        }
+        Paragraphs(List<Paragraph> rules) {
+            all=List.copyOf(rules);
+            var initial=new HashSet<Character>();
+            for(var rule:all) {
+                if(!rule.lead.prefix.isEmpty())initial.add(rule.lead.prefix.charAt(0));
+                identities.put(rule.template,rule);
+            }
+            wildcard=all.stream().filter(p->p.lead.prefix.isEmpty()).toList();
+            nonNumeric=wildcard.stream().filter(p->!p.template.numericFirst).toList();
+            var index=new HashMap<Character,List<Paragraph>>();
+            if(initial.size()<=128)for(char c:initial) {
+                String start=String.valueOf(c);
+                index.put(c,all.stream().filter(p->p.lead.prefix.isEmpty()?p.template.canStart(start):p.lead.prefix.charAt(0)==c).toList());
+            }
+            buckets=Map.copyOf(index);
+        }
+        public Paragraph get(int index){return all.get(index);}
+        public int size(){return all.size();}
+        static List<Paragraph> candidates(List<Paragraph> rules,String first) {
+            if(!(rules instanceof Paragraphs indexed) || first.isEmpty())return rules;
+            if(indexed.buckets.isEmpty() && indexed.wildcard.size()!=rules.size())return rules;
+            char c=first.charAt(0);
+            boolean number=(c>='0' && c<='9') || c=='+' || c=='-';
+            return indexed.buckets.getOrDefault(c,number?indexed.wildcard:indexed.nonNumeric);
+        }
     }
     public record ItemEntry(String name, String originalName, Map<String,String> lore,
                             Map<String,String> styleMappings, List<Paragraph> paragraphs, List<Template> loreTemplates) {}
@@ -60,17 +121,27 @@ public final class TranslationManager {
     public static final Pattern VARIABLE = Pattern.compile("(?<!\\{)(?:\\{\\{([A-Za-z][A-Za-z0-9_]*)\\}\\}|\\{([A-Za-z][A-Za-z0-9_]*)\\})(?!\\})");
     private static String variable(Matcher matcher) {return matcher.group(1)!=null ? matcher.group(1) : matcher.group(2);}
     public static final Pattern FORMAT = Pattern.compile("(?i)§[0-9a-fk-or]");
-    public static String plain(String s) { return FORMAT.matcher(s).replaceAll(""); }
+    public static String plain(String s) { return s.indexOf('\u00a7')<0?s:FORMAT.matcher(s).replaceAll(""); }
     public static final class Template {
         final String source, target;
         final Pattern pattern;
         final List<String> variables = new ArrayList<>();
-        final int specificity;
+        final int specificity, prefixLength;
+        private final boolean numericFirst;
+        private final int suffixLength;
+        boolean canStart(String input) {
+            if(!numericFirst)return true;
+            if(input.isEmpty())return false;
+            char c=input.charAt(0);
+            return (c>='0' && c<='9') || c=='+' || c=='-';
+        }
         public Template(String source, String target) {
             this(source,target,false);
         }
         Template(String source,String target,boolean styleAnchor) {
             this.source = source; this.target = target;
+            int brace=source.indexOf('{');
+            prefixLength=brace<0?source.length():brace;
             Matcher m = VARIABLE.matcher(source); List<String> sourceTokens=new ArrayList<>();
             StringBuilder regex = new StringBuilder("\\A"); int end = 0, literals = 0;
             while (m.find()) {
@@ -93,7 +164,13 @@ public final class TranslationManager {
                 });
                 end = m.end();
             }
-            literals += source.length() - end;
+            suffixLength=source.length()-end;
+            numericFirst=!sourceTokens.isEmpty() && source.startsWith(sourceTokens.getFirst()) && !variables.getFirst().startsWith("icon")
+                && switch(variables.getFirst()) {
+                    case "roman","name","text","prefix","suffix","player","location","event" -> false;
+                    default -> true;
+                };
+            literals += suffixLength;
             if (literals < (styleAnchor?1:2) && !variables.isEmpty()) throw new IllegalArgumentException("Template needs literal context: " + source);
             List<String> targetTokens = new ArrayList<>(); m = VARIABLE.matcher(target);
             while (m.find()) targetTokens.add(m.group());
@@ -103,6 +180,12 @@ public final class TranslationManager {
             pattern = Pattern.compile(regex.toString()); specificity = literals;
         }
         public Match apply(String input) {
+            if(variables.isEmpty()) {
+                if(!source.equals(input))return null;
+                return new Match("template:"+source,target.isEmpty()?List.of():List.of(new Piece(target,0,input.length(),false)));
+            }
+            if(!canStart(input) || !input.regionMatches(0,source,0,prefixLength)
+                || !input.regionMatches(input.length()-suffixLength,source,source.length()-suffixLength,suffixLength))return null;
             Matcher m = pattern.matcher(input); if (!m.matches()) return null;
             return expand(input,m);
         }
@@ -245,7 +328,8 @@ public final class TranslationManager {
         Map<String,List<SystemTranslationEngine.Rule>> scoped=new HashMap<>();
         for(var rule:newSystemRules)for(String scope:rule.scopes())
             scoped.computeIfAbsent(scope,ignored->new ArrayList<>()).add(rule);
-        scoped.replaceAll((scope,rules)->List.copyOf(rules));
+        Map<String,SystemTranslationEngine.Index> indexes=new HashMap<>();
+        scoped.forEach((scope,rules)->indexes.put(scope,new SystemTranslationEngine.Index(rules)));
         var newWiki=CommunityTranslationEngine.load(root.resolve("community-wiki.json"));
         var wikiPath=root.resolve("community-wiki.json");int newWikiPending=0;
         if(Files.exists(wikiPath)) {
@@ -279,8 +363,15 @@ public final class TranslationManager {
                     names.putIfAbsent(en.substring(0,en.length()-quality.length()-1),zh.substring(0,zh.length()-translated.length()-1));
             }
         }
-        snapshot = new Snapshot(Map.copyOf(items), Map.copyOf(scopes), List.copyOf(templates), shared, menus, commonGui);
-        rulesByScope=Map.copyOf(scoped);
+        Map<Integer,List<Map.Entry<String,String>>> endings=new HashMap<>();
+        for(var entry:scopes.get("locations").entrySet()) {
+            String name=entry.getKey();
+            if(!name.isEmpty())endings.computeIfAbsent(fold(name.codePointBefore(name.length())),k->new ArrayList<>()).add(entry);
+        }
+        endings.replaceAll((key,values)->List.copyOf(values));
+        locationEndings=Map.copyOf(endings);
+        snapshot = new Snapshot(Map.copyOf(items), Map.copyOf(scopes), List.copyOf(templates), new Paragraphs(shared), menus, new Paragraphs(commonGui));
+        rulesByScope=Map.copyOf(indexes);
         hudCache.clear();
         nameIndex=Map.copyOf(names);petItems=Map.copyOf(newPetItems);systemRules=newSystemRules;community=newCommunity;wikiRuleCount=newWiki.entries().size();wikiPendingReviewCount=newWikiPending;cache.clear();systemCache.clear();
     }
