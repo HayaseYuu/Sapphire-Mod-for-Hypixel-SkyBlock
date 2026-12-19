@@ -25,10 +25,13 @@ public final class SystemTranslationEngine {
         return manager.systemMatch(scope,text,()->uncachedMatch(text,scope,manager));
     }
     private static TranslationManager.Match uncachedMatch(String text,String scope,TranslationManager manager) {
-        for(var rule:manager.systemRules()) {
-            if(!rule.scopes().contains(scope))continue;
-            var match=rule.template().apply(text);if(match==null)continue;
-            var matcher=rule.template().pattern.matcher(text);if(!matcher.matches())continue;
+        for(var rule:manager.systemRules(scope)) {
+            var template=rule.template();
+            int brace=template.source.indexOf('{');
+            int prefixLength=brace<0?template.source.length():brace;
+            if(!text.regionMatches(0,template.source,0,prefixLength))continue;
+            var matcher=template.pattern.matcher(text);if(!matcher.matches())continue;
+            var match=template.expand(text,matcher);
             var pieces=new ArrayList<TranslationManager.Piece>();
             var styles=new LinkedHashMap<>(rule.styles());
             for(var piece:match.pieces()) {

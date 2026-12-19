@@ -11,6 +11,9 @@ public final class TranslationManager {
     private volatile Map<String,String> nameIndex=Map.of();
     private volatile Map<String,ItemEntry> petItems=Map.of();
     private volatile List<SystemTranslationEngine.Rule> systemRules=List.of();
+    private Map<String,List<SystemTranslationEngine.Rule>> rulesByScope=Map.of();
+    final HudTranslationEngine.Cache hudCache=new HudTranslationEngine.Cache();
+    List<SystemTranslationEngine.Rule> systemRules(String scope){return rulesByScope.getOrDefault(scope,List.of());}
     private volatile CommunityTranslationEngine.Index community=CommunityTranslationEngine.empty();
     private volatile int wikiRuleCount;
     public int wikiRuleCount(){return wikiRuleCount;}
@@ -101,6 +104,9 @@ public final class TranslationManager {
         }
         public Match apply(String input) {
             Matcher m = pattern.matcher(input); if (!m.matches()) return null;
+            return expand(input,m);
+        }
+        Match expand(String input,Matcher m) {
             List<Piece> pieces = new ArrayList<>(); Matcher out = VARIABLE.matcher(target); int end = 0;
             while (out.find()) {
                 int group = variables.indexOf(variable(out)) + 1;
@@ -235,6 +241,11 @@ public final class TranslationManager {
         var guiPath=root.resolve("gui-menus.json");
         var commonGui=Files.exists(guiPath)?paragraphs(readObject(guiPath),1024):List.<Paragraph>of();
         var newSystemRules=SystemTranslationEngine.load(root.resolve("system-messages.json"));
+        // Preserve specificity order, including ties and variable-first rules.
+        Map<String,List<SystemTranslationEngine.Rule>> scoped=new HashMap<>();
+        for(var rule:newSystemRules)for(String scope:rule.scopes())
+            scoped.computeIfAbsent(scope,ignored->new ArrayList<>()).add(rule);
+        scoped.replaceAll((scope,rules)->List.copyOf(rules));
         var newWiki=CommunityTranslationEngine.load(root.resolve("community-wiki.json"));
         var wikiPath=root.resolve("community-wiki.json");int newWikiPending=0;
         if(Files.exists(wikiPath)) {
@@ -269,6 +280,8 @@ public final class TranslationManager {
             }
         }
         snapshot = new Snapshot(Map.copyOf(items), Map.copyOf(scopes), List.copyOf(templates), shared, menus, commonGui);
+        rulesByScope=Map.copyOf(scoped);
+        hudCache.clear();
         nameIndex=Map.copyOf(names);petItems=Map.copyOf(newPetItems);systemRules=newSystemRules;community=newCommunity;wikiRuleCount=newWiki.entries().size();wikiPendingReviewCount=newWikiPending;cache.clear();systemCache.clear();
     }
     public int itemCount() { return snapshot.items.size(); }

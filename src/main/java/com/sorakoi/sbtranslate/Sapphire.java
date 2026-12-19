@@ -64,9 +64,9 @@ public final class Sapphire implements ClientModInitializer {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client->{LLM.close();COLLECTOR.close(); if(!COLLECTOR.error().isEmpty()) LOGGER.warn("{}",COLLECTOR.error());});
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access)->dispatcher.register(literal("sapphire")
-            .executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().setScreen(new SapphireScreen(Minecraft.getInstance().screen)));return 1;})
-            .then(literal("api").executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().setScreen(new SapphireApiScreen(Minecraft.getInstance().screen)));return 1;}))
-            .then(literal("edit").executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().setScreen(new TranslationEditorScreen(Minecraft.getInstance().screen)));return 1;}))
+            .executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().gui.setScreen(new SapphireScreen(Minecraft.getInstance().gui.screen())));return 1;})
+            .then(literal("api").executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().gui.setScreen(new SapphireApiScreen(Minecraft.getInstance().gui.screen())));return 1;}))
+            .then(literal("edit").executes(c->{Minecraft.getInstance().schedule(()->Minecraft.getInstance().gui.setScreen(new TranslationEditorScreen(Minecraft.getInstance().gui.screen())));return 1;}))
             .then(literal("reload").executes(c->{reload();c.getSource().sendFeedback(Component.literal(lastStatus));return 1;}))
             .then(literal("status").executes(c->{c.getSource().sendFeedback(Component.literal(status()));return 1;}))
             .then(literal("toggle").executes(c->{CONFIG.enabled=!CONFIG.enabled;saveConfig();c.getSource().sendFeedback(Component.literal(status()));return 1;}))
@@ -94,7 +94,7 @@ public final class Sapphire implements ClientModInitializer {
     public static String itemContext(){
         var client=Minecraft.getInstance();
         if(client.player==null || client.player.containerMenu==client.player.inventoryMenu) return "INVENTORY";
-        String title=client.screen==null?"":client.screen.getTitle().getString();
+        String title=client.gui.screen()==null?"":client.gui.screen().getTitle().getString();
         return switch(title){case "Bazaar"->"BAZAAR";case "Auction House"->"AUCTION_HOUSE";case "SkyBlock Menu"->"SKYBLOCK_MENU";default->"CONTAINER";};
     }
     public static String status(){return "Sapphire 开启="+CONFIG.enabled+"，翻译生效="+(initialized && CONFIG.translationAllowed(CONTEXT.confirmed()))+"，强制翻译="+CONFIG.forceTranslation+"，SkyBlock="+CONTEXT.confirmed()+"，物品词条="+TRANSLATIONS.itemCount()+"，NEU="+NEU.size()+"，缓存="+TRANSLATIONS.cacheSize()+(CONFIG.debug?"；"+com.sorakoi.sbtranslate.client.Diagnostics.last:"");}

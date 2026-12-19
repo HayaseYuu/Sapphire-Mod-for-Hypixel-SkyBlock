@@ -108,7 +108,7 @@ public final class CommunityTranslationEngine {
                     String from=style.getKey(),to=style.getValue().getAsString();
                     if(playerExample!=null){from=from.replace(playerExample,"{player}");to=to.replace(playerExample,"{player}");}
                     if(TranslationManager.VARIABLE.matcher(from).matches() && from.equals(to))continue;
-                    if(from.isBlank() || to.isBlank() || !styleSource.contains(from) || !styleTarget.contains(to))throw new IllegalArgumentException("Invalid community style");
+                    if(from.isBlank() || to.isBlank() || !containsStyle(styleSource,from) || !containsStyle(styleTarget,to))throw new IllegalArgumentException("Invalid community style");
                     styles.put(from,to);
                 }
                 if(result.putIfAbsent(scope+'\0'+npc+'\0'+source,new Entry(target,Map.copyOf(styles),numeric))!=null)
@@ -131,6 +131,14 @@ public final class CommunityTranslationEngine {
             }
             return index;
         } catch(RuntimeException | java.security.NoSuchAlgorithmException ex){throw new IOException(path+": "+ex.getMessage(),ex);}
+    }
+    // On some Java 25 runtimes the optimized UTF-16 indexOf can miss a valid
+    // style span. Verify misses exactly before rejecting the entire dictionary.
+    private static boolean containsStyle(String text,String span) {
+        if(text.contains(span))return true;
+        for(int i=0;i<=text.length()-span.length();i++)
+            if(text.startsWith(span,i))return true;
+        return false;
     }
     /** Bounded flat parts keep the existing per-file JSON size limit intact. */
     public static List<Path> corpusFiles(Path path) throws IOException {

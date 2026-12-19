@@ -30,7 +30,7 @@ public final class OnlineChatTranslation {
             line.append(Component.literal(translated.replace('\n',' ').replace('\t',' ')).withStyle(ChatFormatting.WHITE));
             line.withStyle(style->style.withHoverEvent(new HoverEvent.ShowText(saved)));
             // Client-only HUD append: never sends chat or invokes commands.
-            client.gui.getChat().addClientSystemMessage(line);
+            client.gui.hud.getChat().addClientSystemMessage(line);
         }));
     }
 }

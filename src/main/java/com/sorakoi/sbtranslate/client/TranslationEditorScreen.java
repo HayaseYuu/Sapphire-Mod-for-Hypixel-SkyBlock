@@ -36,7 +36,7 @@ public final class TranslationEditorScreen extends Screen {
     }
     private void load() {
         CompletableFuture.supplyAsync(()->{try{return TranslationEditorStore.entries(Sapphire.ROOT);}catch(Exception e){return List.<TranslationEditorStore.Entry>of();}})
-            .thenAccept(entries->minecraft.execute(()->{all=entries;if(entries.isEmpty())status="未能加载词典";else if(status.startsWith("正在加载"))status="输入 ID、英文或中文，再点搜索";if(minecraft.screen==this && !creating)filter();}));
+            .thenAccept(entries->minecraft.execute(()->{all=entries;if(entries.isEmpty())status="未能加载词典";else if(status.startsWith("正在加载"))status="输入 ID、英文或中文，再点搜索";if(minecraft.gui.screen()==this && !creating)filter();}));
     }
     private void filter(){String q=query.strip().toLowerCase(Locale.ROOT);found=all.stream().filter(e->q.isEmpty() || (e.id()+" "+e.source()+" "+e.target()).toLowerCase(Locale.ROOT).contains(q)).toList();selected=0;choose();}
     private void move(int delta){if(found.isEmpty())return;selected=Math.floorMod(selected+delta,found.size());choose();}
@@ -54,6 +54,6 @@ public final class TranslationEditorScreen extends Screen {
         if(!creating && current!=null)g.centeredText(font,Component.literal(font.plainSubstrByWidth((selected+1)+"/"+found.size()+" "+current.id(),size()-148)),width/2,58,0xffcccccc);
         g.centeredText(font,Component.literal(font.plainSubstrByWidth(status,size())),width/2,height-42,0xffaaaaaa);
     }
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){minecraft.gui.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

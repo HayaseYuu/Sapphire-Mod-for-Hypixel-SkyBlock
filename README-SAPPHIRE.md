@@ -1,6 +1,6 @@
 # Sapphire — Hypixel SkyBlock 中文显示翻译
 
-Minecraft **26.1.2**，Java **25**，Fabric Loader **0.19.5+**，Fabric API **0.155.3+26.1.2**。
+Minecraft **26.3**，Java **25**，Fabric Loader **0.19.5+**，Fabric API **0.170.0+26.3**。
 
 当前版本已实现客户端显示钩子、JSON 词典、重载命令、设置页、NEU 元数据索引、受控的未翻译收集和 Python 词典工具。全量词典覆盖当前 NEU 快照的 8,937 个物品 ID，按照用户指定术语翻译。文本经 DeepSeek 批量生成、已有译文复用和部分人工修订；自动校验不能替代逐条人工语言审校或 Hypixel 实机验收。
 

@@ -11,7 +11,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import java.util.*;
 import java.util.function.IntPredicate;
-import org.lwjgl.glfw.GLFW;
 
 public final class ItemTranslationService {
     public static String id(ItemStack stack) { return Sapphire.NEU.resolve(ItemIdResolver.resolve(stack).variantId()); }
@@ -39,7 +38,7 @@ public final class ItemTranslationService {
         return Sapphire.originalMode(translated,original);
     }
     public static void tooltip(ItemStack stack, List<Component> lines) {
-        tooltip(stack,lines,key->InputConstants.isKeyDown(Minecraft.getInstance().getWindow(),key));
+        tooltip(stack,lines,InputConstants::isKeyDown);
     }
     /** Read keys for each tooltip; no sticky mode or changes to the underlying stack. */
     public static void tooltip(ItemStack stack, List<Component> lines, IntPredicate keyDown) {
@@ -49,7 +48,7 @@ public final class ItemTranslationService {
         boolean itemRules=Sapphire.active("item");
         var menu=Sapphire.active("gui") ? GuiTranslationEngine.menu(menuTitle,Sapphire.TRANSLATIONS) : null;
         if((!itemRules && menu==null) || lines.isEmpty()) return;
-        if(keyDown.test(GLFW.GLFW_KEY_LEFT_CONTROL) || keyDown.test(GLFW.GLFW_KEY_RIGHT_CONTROL)) return;
+        if(keyDown.test(InputConstants.KEY_LCONTROL) || keyDown.test(InputConstants.KEY_RCONTROL)) return;
         String id=id(stack); Component before=lines.getFirst(), after=name(stack,before,menuTitle); lines.set(0,after);
         var tooltipMenu=GuiTranslationEngine.tooltipContext(menu,before,Sapphire.TRANSLATIONS);
         List<String> missing=new ArrayList<>(); boolean changed=after!=before;
@@ -64,7 +63,7 @@ public final class ItemTranslationService {
         com.sorakoi.sbtranslate.client.Diagnostics.item(id,changed,missing.size());
     }
     private static String currentMenuTitle(ItemStack stack) {
-        var client=Minecraft.getInstance();var screen=client.screen;
+        var client=Minecraft.getInstance();var screen=client.gui.screen();
         if(!(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> container) || client.player==null)return null;
         // A player's own inventory remains an inventory even while an auction
         // screen is open. Only server-container slots receive menu rules.

@@ -67,7 +67,7 @@ loom {
 	}
 }
 
-// Loom 1.18 provides Microsoft device-code authentication and OS-protected
+// Loom provides Microsoft device-code authentication and OS-protected
 // credential storage. Keep Sapphire's account separate from other projects.
 tasks.named('microsoftLogin') { profile = 'sapphire' }
 tasks.named('microsoftLogout') { profile = 'sapphire' }

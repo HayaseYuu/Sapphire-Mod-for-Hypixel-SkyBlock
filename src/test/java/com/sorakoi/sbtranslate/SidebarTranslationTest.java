@@ -12,6 +12,36 @@ class SidebarTranslationTest {
     static TranslationManager manager;
     @BeforeAll static void load() throws Exception {manager=new TranslationManager();manager.load(Path.of("src/main/resources/defaults"));}
     @AfterAll static void release() {manager=null;}
+    @Test void hudCacheKeepsStylesAndReturnsIndependentTrees() {
+        var source=Component.literal("⏣ ").append(Component.literal("Bazaar Alley").withStyle(ChatFormatting.YELLOW));
+        var first=HudTranslationEngine.translate(source,"scoreboard",manager);
+        assertEquals("⏣ 集市巷",first.getString());
+        ((MutableComponent)first).append("changed");
+        var hit=HudTranslationEngine.translate(source,"scoreboard",manager);
+        assertEquals("⏣ 集市巷",hit.getString());
+        StyledLoreTest.color(hit,"集市巷",ChatFormatting.YELLOW);
+        var click=new ClickEvent.RunCommand("/test");
+        ((MutableComponent)source.getSiblings().getFirst()).withStyle(s->s.withColor(ChatFormatting.RED).withClickEvent(click));
+        for(int i=0;i<2;i++){
+            var updated=HudTranslationEngine.translate(source,"scoreboard",manager);
+            StyledLoreTest.color(updated,"集市巷",ChatFormatting.RED);
+            assertEquals(click,StyledLoreTest.styleAt(updated,"集市巷").getClickEvent());
+        }
+        assertEquals("⏣ Bazaar Alley",source.getString());
+    }
+    @Test void hudCacheRespectsScopeAndReload(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var local=new TranslationManager();
+        var dictionary=Files.createDirectories(dir.resolve("translations")).resolve("scoreboard.json");
+        for(String value:List.of("任务","目标")){
+            Files.writeString(dictionary,"{\"Objective\":\""+value+"\"}");
+            local.load(dir);
+            for(int i=0;i<2;i++){
+                var source=Component.literal("Objective");
+                assertEquals(value,HudTranslationEngine.translate(source,"scoreboard",local).getString());
+                assertSame(source,HudTranslationEngine.translate(source,"tablist",local));
+            }
+        }
+    }
     @Test void allLocationLabelsAreChineseAndPreserveMarkersAndSource() {
         assertTrue(manager.scope("locations").size()>=344);
         var click=new ClickEvent.RunCommand("/unchanged");

@@ -20,7 +20,7 @@ Sapphire 在客户端显示时翻译 Hypixel SkyBlock 的物品和界面文字�
 
 ## 安装
 
-1. 安装 Minecraft、Fabric Loader **0.19.5 或更新的兼容版本**、对应的 Fabric API（本项目构建版本为 **0.155.3+26.1.2**）。
+1. 安装 Minecraft **26.3**、Fabric Loader **0.19.5 或更新的兼容版本**、对应的 Fabric API（本项目构建版本为 **0.170.0+26.3**）。
 2. 将 Sapphire JAR 与 Fabric API 放入游戏实例的 `mods` 文件夹。
 3. 使用 Java 25 启动游戏，输入 `/sapphire` 打开设置。
 
@@ -41,9 +41,9 @@ chmod +x gradlew
 ./gradlew build
 ```
 
-输出文件：`build/libs/sapphire-dev 0.0.4.jar`。
+输出文件：`build/libs/sapphire-0.0.4+mc26.3.jar`。
 
-本目录是 dev 0.0.4 的 **26.1.2 源码快照**。开发阶段的大型翻译中间产物和本地游戏实例不随源码分发；相应的可选批量审计会跳过，正常构建与其余测试不依赖这些本地工作目录。
+当前构建面向 Minecraft **26.3**。开发阶段的大型翻译中间产物和本地游戏实例不随源码分发；相应的可选批量审计会跳过，正常构建与其余测试不依赖这些本地工作目录。
 
 ## 目录
 

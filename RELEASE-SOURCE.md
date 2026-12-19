@@ -1,4 +1,6 @@
-# dev 0.0.4 source snapshot
+# Original dev 0.0.4 source snapshot
+
+This note describes the original 26.1.2 import. See README.md for the current Minecraft 26.3 build.
 
 - Minecraft: 26.1.2
 - Java: 25

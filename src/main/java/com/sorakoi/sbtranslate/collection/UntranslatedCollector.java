@@ -79,7 +79,7 @@ public final class UntranslatedCollector implements AutoCloseable {
                     if(records.size()>=maxRecords) { dropped.incrementAndGet(); continue; }
                     r=new JsonObject(); r.addProperty("schemaVersion",1); r.addProperty("category",o.category); r.addProperty("context",o.context);
                     r.addProperty("id",o.id); r.addProperty("skyblockId",o.skyblockId); r.addProperty("firstSeen",now);
-                    r.addProperty("minecraftVersion","26.1.2"); r.addProperty("sapphireVersion","1.0.0"); r.addProperty("occurrences",0);
+                    r.addProperty("minecraftVersion","26.3"); r.addProperty("sapphireVersion","0.0.4+mc26.3"); r.addProperty("occurrences",0);
                     JsonObject original=new JsonObject(); original.addProperty("name",o.name); original.add("lore",new JsonArray()); r.add("original",original);
                     JsonObject translation=new JsonObject(); translation.addProperty("name",""); translation.add("lore",new JsonObject()); r.add("translation",translation);
                     r.add("candidates",new JsonObject()); records.put(key,r);

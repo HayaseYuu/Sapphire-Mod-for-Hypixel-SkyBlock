@@ -40,6 +40,6 @@ public final class TranslationStatusScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float delta){
         super.extractRenderState(g,x,y,delta);g.centeredText(font,title,width/2,12,0xffffffff);
     }
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){minecraft.gui.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

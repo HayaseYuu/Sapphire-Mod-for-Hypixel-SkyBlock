@@ -1,5 +1,6 @@
 package com.sorakoi.sbtranslate.client;
 import com.sorakoi.sbtranslate.Sapphire;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -138,7 +139,7 @@ public final class ClientSmokeTest {
                 "§9Compact VIII §8239,157","","§aTitanium Drill Engine","§aSunny Side Goblin Egg Part","",
                 "§9Fleet Bonus","§7Grants §6+50\ue053 Mining Spread §7towards","§bBlocks§7.","",
                 "§9Fortune III","§7Grants §6+30\ue053 Mining Fortune§7, which","§7increases your chance for multiple","§7drops."),
-                List.of("棱彩:+2(+2)","方块时运:+65(+65)","采矿专精VIII239,157","镀钛钻头引擎","单面煎哥布林煎蛋卷配件",
+                List.of("提纯:+2(+2)","方块时运:+65(+65)","采矿专精VIII239,157","镀钛钻头引擎","单面煎哥布林煎蛋卷配件",
                     "挖掘方块时提供+50\ue053采矿扩散.","提供+30\ue053挖掘时运,提高获得多份掉落物的概率.")),
             new Case("WISE_WITHER_HELMET","§dShiny Ancient Storm's Helmet §6✪✪✪✪✪§c➎",List.of(
                 "§d§ka§r §d§lSHINY MYTHIC DUNGEON HELMET §d§ka"),List.of("闪耀远古的风暴头盔","闪耀神话地牢头盔")),
@@ -206,7 +207,7 @@ public final class ClientSmokeTest {
                 new Case("Auction View","§aSubmit Bid",List.of("§7Seller: §b[MVP+] Player_123","§7New bid: §61,234,567.8 coins","§eClick to bid!"),List.of("提交出价","卖家:[MVP+]Player_123","新出价:1,234,567.8硬币","点击出价!")),
                 new Case("Bazaar ➜ Enchanted Diamond","§aCreate Buy Order",List.of("§7Amount: §a71,680x","§7Price per unit: §6123.45 coins","§7Filled: §a35,840§7/§a71,680 §8(50%)","§eClick to create buy order!"),List.of("创建买单","数量:71,680x","单价:123.45硬币","已成交:35,840/71,680(50%)")),
                 new Case("Bazaar ➜ Mining","§bRedstone",List.of("§83 products","§a▸ §7Enchanted Redstone Dust §c629 §7| §a696","§b▸ §7Enchanted Redstone Block §c24.9k §7| §a25.4k","§eClick to view products!"),List.of("红石","3种商品","附魔红石粉629|696","附魔红石块24.9k|25.4k","点击查看商品!")),
-                new Case("Bazaar ➜ Mining","§aSell Inventory Now",List.of("§7Instantly sell any items in your","§7inventory that can be sold on the","§7Bazaar.","§a1x §9 Fine Sapphire Gemstone §7for §626,774 coins","§7You earn: §69,202,336 coins"),List.of("立即出售背包物品","立即出售背包中所有可在集市交易的物品.","优质蓝宝石宝石售价26,774硬币","你将获得:9,202,336硬币")),
+                new Case("Bazaar ➜ Mining","§aSell Inventory Now",List.of("§7Instantly sell any items in your","§7inventory that can be sold on the","§7Bazaar.","§a1x §9 Fine Sapphire Gemstone §7for §626,774 coins","§7You earn: §69,202,336 coins"),List.of("立即出售背包物品","立即出售背包中所有可在集市交易的物品.","精致蓝宝石售价26,774硬币","你将获得:9,202,336硬币")),
                 new Case("Mining ➜ End Stone","§fEnd Stone",List.of("Common commodity","2.3M in 92 offers","2M insta-buys in 7d","§77d Avg. price: §69.8 coins"),List.of("末地石","常见商品","92个卖单,共2.3M个","7天内即时买入2M个","7天均价:9.8硬币")),
                 new Case("Sand ➜ Enchanted Sand","§aCreate Buy Order",List.of("未知地图","§8Enchanted Sand","§aTop Orders:","§7- §6500.0 coins §7each | §a26,958x §7in 1 order","§eClick to setup Buy Order!"),List.of("创建买单","未知地图","附魔沙子","最高买单:","单价500.0硬币|1个买单,共26,958x","点击设置买单!")),
                 new Case("At what price are you selling?","§6Same as Best Offer",List.of("§8Sell Offer Setup","§7Use the same price as the lowest","§7Sell Offer for this item.","§7Selling: §a1x","§7Unit price: §69,141,131.8 coins","§eClick to proceed!"),List.of("与最低卖价相同","卖单设置","按此物品当前最低卖价挂单。","出售数量:1x","单价:9,141,131.8硬币","点击继续!")),
@@ -228,7 +229,7 @@ public final class ClientSmokeTest {
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,outside,key->false,"Large Chest");
                 require(outside.equals(raw),"unrecognized container remains unchanged");
                 var control=new java.util.ArrayList<>(raw);
-                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,control,key->key==org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL,row.title());
+                com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,control,key->key==InputConstants.KEY_LCONTROL,row.title());
                 require(control.equals(raw),"GUI Ctrl shows complete raw English");
                 Sapphire.CONFIG.gui=false;var disabled=new java.util.ArrayList<>(raw);
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(button,disabled,key->false,row.title());
@@ -263,12 +264,12 @@ public final class ClientSmokeTest {
                 com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,normal,key->false);
                 require(!normal.getFirst().equals(english.getFirst()),"Ctrl preview starts translated");
                 require(!normal.equals(english),"Ctrl preview has a translated tooltip");
-                for(int held:List.of(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT,org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT)) {
+                for(int held:List.of(InputConstants.KEY_LSHIFT,InputConstants.KEY_RSHIFT)) {
                     var shifted=new java.util.ArrayList<>(english);
                     com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,shifted,key->key==held);
                     require(shifted.equals(normal),"Shift alone keeps Chinese and is available to other mods");
                 }
-                for(int held:List.of(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL,org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL)) {
+                for(int held:List.of(InputConstants.KEY_LCONTROL,InputConstants.KEY_RCONTROL)) {
                     var pressed=new java.util.ArrayList<>(english);
                     com.sorakoi.sbtranslate.item.ItemTranslationService.tooltip(stack,pressed,key->key==held);
                     require(pressed.equals(english),"Ctrl preserves complete English tooltip and styles");

@@ -54,7 +54,7 @@ public final class SapphireApiScreen extends Screen {
     }
     private void save() {
         if(draft.enabled && !draft.validation().isEmpty()){status=draft.validation();return;}
-        try{draft.save(Sapphire.ROOT);Sapphire.LLM_CONFIG=draft.copy();Sapphire.LLM.configure(draft);minecraft.setScreen(parent);}
+        try{draft.save(Sapphire.ROOT);Sapphire.LLM_CONFIG=draft.copy();Sapphire.LLM.configure(draft);minecraft.gui.setScreen(parent);}
         catch(Exception e){status="保存失败，请检查配置目录和填写内容";}
     }
     private void test() {
@@ -62,7 +62,7 @@ public final class SapphireApiScreen extends Screen {
         String error=draft.validation();if(!error.isEmpty()){status=error;return;}
         testing=true;status="正在发送固定测试句子...";LlmConfig snapshot=draft.copy();rebuildWidgets();
         CompletableFuture.supplyAsync(()->{try{LlmApi.translate(snapshot,"Hello, welcome to SkyBlock!");return "连接成功，已收到翻译结果";}catch(Exception e){return LlmTranslationService.error(e);}})
-            .thenAccept(result->minecraft.execute(()->{testing=false;status=result;if(minecraft.screen==this)rebuildWidgets();}));
+            .thenAccept(result->minecraft.execute(()->{testing=false;status=result;if(minecraft.gui.screen()==this)rebuildWidgets();}));
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {
         super.extractRenderState(g,mouseX,mouseY,delta);int x=left(),w=panelWidth();
@@ -77,6 +77,6 @@ public final class SapphireApiScreen extends Screen {
         g.centeredText(font,Component.literal(font.plainSubstrByWidth(status.isBlank()?Sapphire.LLM.status():status,w)),width/2,height-43,0xffaaaaaa);
     }
     private void label(GuiGraphicsExtractor g,String text,int x,int y){g.text(font,Component.literal(text),x,y,0xffcccccc);}
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){minecraft.gui.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

@@ -20,9 +20,9 @@ public final class SapphireScreen extends Screen {
             }).bounds(width/2-155+(i%2)*160,42+(i/2)*18,150,17).build());
         }
         addRenderableWidget(Button.builder(Component.literal("重新加载词典"),b -> {Sapphire.reload();b.setMessage(Component.literal(Sapphire.lastStatus));}).bounds(width/2-155,height-52,100,20).build());
-        addRenderableWidget(Button.builder(Component.literal("API 与提示词"),b -> minecraft.setScreen(new SapphireApiScreen(this))).bounds(width/2-50,height-52,100,20).build());
-        addRenderableWidget(Button.builder(Component.literal("修改翻译"),b -> minecraft.setScreen(new TranslationEditorScreen(this))).bounds(width/2+55,height-52,100,20).build());
-        addRenderableWidget(Button.builder(Component.literal("翻译状态"),b -> minecraft.setScreen(new TranslationStatusScreen(this))).bounds(width/2-155,height-28,150,20).build());
+        addRenderableWidget(Button.builder(Component.literal("API 与提示词"),b -> minecraft.gui.setScreen(new SapphireApiScreen(this))).bounds(width/2-50,height-52,100,20).build());
+        addRenderableWidget(Button.builder(Component.literal("修改翻译"),b -> minecraft.gui.setScreen(new TranslationEditorScreen(this))).bounds(width/2+55,height-52,100,20).build());
+        addRenderableWidget(Button.builder(Component.literal("翻译状态"),b -> minecraft.gui.setScreen(new TranslationStatusScreen(this))).bounds(width/2-155,height-28,150,20).build());
         addRenderableWidget(Button.builder(Component.literal("完成"),b -> onClose()).bounds(width/2+5,height-28,150,20).build());
     }
     private Component label(String field,String label) {
@@ -34,6 +34,6 @@ public final class SapphireScreen extends Screen {
         graphics.centeredText(font,title,width/2,12,0xffffffff);
         graphics.centeredText(font,Component.literal("物品词条 "+Sapphire.TRANSLATIONS.itemCount()+" | SkyBlock "+Sapphire.CONTEXT.confirmed()),width/2,28,0xffaaaaaa);
     }
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){minecraft.gui.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
 }

@@ -27,9 +27,10 @@ public final class SidebarTranslationEngine {
             // Location glyphs and uppercase area names differ across sidebar layouts.
             for(var entry:manager.scope("locations").entrySet()) {
                 int offset=end-entry.getKey().length();if(offset<0)continue;
+                if(!text.regionMatches(true,offset,entry.getKey(),0,entry.getKey().length()))continue;
                 String lead=text.substring(0,offset).strip();
                 boolean label=lead.equals("Area:") || lead.equals("Location:");
-                if((label || lead.codePoints().noneMatch(Character::isLetterOrDigit)) && text.regionMatches(true,offset,entry.getKey(),0,entry.getKey().length())) {
+                if(label || lead.codePoints().noneMatch(Character::isLetterOrDigit)) {
                     start=offset;translated=entry.getValue();break;
                 }
             }

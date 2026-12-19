@@ -2,6 +2,7 @@ package com.sorakoi.sbtranslate;
 
 import com.sorakoi.sbtranslate.translation.*;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.ChatFormatting;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,7 +104,7 @@ class TranslationStandardTest {
         var result=TextTranslationEngine.apply(source,match);
         assertEquals("宝石: [⚔] [⚔]",result.getString());
         StyledLoreTest.color(result,"⚔",ChatFormatting.GRAY);
-        assertEquals(ChatFormatting.DARK_GRAY.getColor(),result.getSiblings().getLast().getStyle().getColor().getValue());
+        assertEquals(TextColor.DARK_GRAY.getValue(),result.getSiblings().getLast().getStyle().getColor().getValue());
     }
     @Test void singularAndPluralAliasesCanShareChineseOnlyWhenTheirStylesAgree() {
         var source=Component.literal("§7Use §cEnemies §7and §cEnemy§7.");
